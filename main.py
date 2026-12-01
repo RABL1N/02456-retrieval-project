@@ -43,9 +43,10 @@ def main(cfg):
 
     if cfg.retriever.method == 'dpr':
         impl = cfg.model.doc_encoder.get('implementation', 'hf')
-        run = f"{'own_' if impl == 'own' else ''}ep{cfg.train.epochs}_len{cfg.train.max_length}_{cfg.retriever.similarity}"
+        run = (f"{cfg.dataset.name}_{'own_' if impl == 'own' else ''}ep{cfg.train.epochs}_bs{cfg.train.batch_size}"
+               f"_len{cfg.train.max_length}_{cfg.retriever.similarity}")
         retriever = DPR(cfg, documents=corpus.all_documents)
-        Trainer(cfg).train(retriever, corpus.train, corpus.val, save_dir=f'outputs/models/{run}')
+        Trainer(cfg).train(retriever, corpus.train, corpus.val, save_dir=f'outputs/models/{run}', val_queries=val_queries)
         L = cfg.retriever.index_max_length
         retriever.encode_corpus(max_length=L)                              # no cache: always fresh weights
         retriever.save_embeddings(f'outputs/embeddings/{run}_{L}.pt', L)

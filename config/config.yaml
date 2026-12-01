@@ -12,11 +12,15 @@ hydra:
     dir: outputs/${hydra:runtime.choices.dataset}/${hydra:runtime.choices.retriever}
 
 train:
-  batch_size: 8
+  batch_size: 64          # queries per contrastive batch: every other document in it is an in-batch negative
+  chunk_size: 8           # max queries / documents per encoder pass (gradient caching); null = whole batch at once
   lr: 2e-5
   epochs: 1
   max_length:  
   gradient_checkpointing: true
-  log_every: 50
+  log_every: 10
   max_positives: 3
   seed: 0
+  eval_before_training: true  # validation metrics at epoch 0, the first point of the training curve
+  val_retrieval: true         # validation MRR / recall @ top_k after each epoch (re-encodes the corpus)
+  val_index_max_length: 256   # document length for that per-epoch corpus encoding (cheaper than index_max_length)
