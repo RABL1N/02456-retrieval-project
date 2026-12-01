@@ -20,6 +20,9 @@ train:
   gradient_checkpointing: true
   log_every: 10
   max_positives: 3
+  hard_negatives: 0       # BM25 hard negatives per query (DPR paper: 1); 0 = in-batch negatives only
+  hn_rank_from: 10        # hard negatives are sampled from BM25 ranks [hn_rank_from, hn_rank_to),
+  hn_rank_to: 30          # skipping the top ranks, which may hold relevant but unlabelled passages
   seed: 0
   eval_before_training: true  # validation metrics at epoch 0, the first point of the training curve
   val_retrieval: true         # validation MRR / recall @ top_k after each epoch (re-encodes the corpus)

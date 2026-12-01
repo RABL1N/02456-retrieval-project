@@ -11,8 +11,14 @@ from src.evaluation.metrics import Evaluate
 
 
 class Trainer:
-    def __init__(self, cfg):
+    def __init__(self, cfg, hard_negatives=None, doc_texts=None):
+        """
+        @param hard_negatives: optional {query_id: [document_id, ...]} BM25 negatives for the training queries
+        @param doc_texts: {document_id: text}, needed with hard_negatives
+        """
         self.cfg = cfg
+        self.hard_negatives = hard_negatives
+        self.doc_texts = doc_texts
         t = self.cfg.retriever.temperature if self.cfg.retriever.similarity == 'cosine' else 1.0
         self.criterion = DPRLoss(temperature=t)
         self.history = {'step': [], 'epoch': []}
@@ -29,7 +35,9 @@ class Trainer:
 
     def _train_step(self, dpr, rows):
         """Forward + backward on one contrastive batch. Returns the loss (detached)."""
-        q_texts, d_texts, pos_mask = build_batch(rows, max_pos=self.cfg.train.max_positives)
+        q_texts, d_texts, pos_mask = build_batch(rows, max_pos=self.cfg.train.max_positives,
+                                                 negatives=self.hard_negatives, doc_texts=self.doc_texts,
+                                                 n_neg=self.cfg.train.get('hard_negatives', 0))
         encode_q, encode_d = self._encoders(dpr)
         loss_fn = lambda q, d: self.criterion(q, d, pos_mask)
         chunk = self._chunk_size()
@@ -45,7 +53,7 @@ class Trainer:
     def evaluate_loss(self, dpr, ds):
         """Average in-batch loss on a split (e.g. corpus.val), cheap way to monitor overfitting.
         Uses the same batch size as training, so it is only comparable between runs with equal batch size
-        (more in-batch negatives make the loss larger)."""
+        (more in-batch negatives make the loss larger). No hard negatives here, only in-batch ones."""
         dpr.eval()
         B = self.cfg.train.batch_size
         encode_q, encode_d = self._encoders(dpr)

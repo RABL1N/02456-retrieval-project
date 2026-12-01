@@ -9,6 +9,7 @@ from src.retrievers.bm25 import BM25
 from src.retrievers.dpr import DPR
 
 from src.training.trainer import Trainer
+from src.training.hard_negatives import load_or_mine
 import torch
 import os
 
@@ -46,7 +47,14 @@ def main(cfg):
         run = (f"{cfg.dataset.name}_{'own_' if impl == 'own' else ''}ep{cfg.train.epochs}_bs{cfg.train.batch_size}"
                f"_len{cfg.train.max_length}_{cfg.retriever.similarity}")
         retriever = DPR(cfg, documents=corpus.all_documents)
-        Trainer(cfg).train(retriever, corpus.train, corpus.val, save_dir=f'outputs/models/{run}', val_queries=val_queries)
+        negatives, doc_texts = None, None
+        if cfg.train.hard_negatives > 0:
+            run += f'_hn{cfg.train.hard_negatives}'
+            negatives = load_or_mine(f'{cfg.base_path}/retrieval_data/{cfg.dataset.name}_bm25_negatives.json',
+                                     corpus.train, corpus.all_documents,
+                                     cfg.train.hn_rank_from, cfg.train.hn_rank_to)
+            doc_texts = {d.GetId(): d.GetText() for d in retriever.index.GetDocuments()}
+        Trainer(cfg, negatives, doc_texts).train(retriever, corpus.train, corpus.val, save_dir=f'outputs/models/{run}', val_queries=val_queries)
         L = cfg.retriever.index_max_length
         retriever.encode_corpus(max_length=L)                              # no cache: always fresh weights
         retriever.save_embeddings(f'outputs/embeddings/{run}_{L}.pt', L)
