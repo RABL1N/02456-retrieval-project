@@ -6,6 +6,8 @@ defaults:
 device: auto   # auto | cuda | mps | cpu
 base_path: "."
 top_k: 10
+eval_splits: [train, val, test]   # splits evaluated at the end of a run
+checkpoint:     # path to a trained DPR epochN.pt: evaluate it without training (retriever=dpr only)
 
 hydra:
   run:

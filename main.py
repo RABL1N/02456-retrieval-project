@@ -47,6 +47,14 @@ def main(cfg):
         run = (f"{cfg.dataset.name}_{'own_' if impl == 'own' else ''}ep{cfg.train.epochs}_bs{cfg.train.batch_size}"
                f"_len{cfg.train.max_length}_{cfg.retriever.similarity}")
         retriever = DPR(cfg, documents=corpus.all_documents)
+        L = cfg.retriever.index_max_length
+        if cfg.get('checkpoint'):
+            # evaluate a trained model without retraining: load its weights, reuse its saved corpus embeddings
+            run = os.path.basename(os.path.dirname(os.path.abspath(cfg.checkpoint)))
+            retriever.load_state_dict(torch.load(cfg.checkpoint, map_location=retriever.device))
+            retriever.encode_corpus(max_length=L, cache_path=f'outputs/embeddings/{run}_{L}.pt')
+            evaluate(cfg, retriever, train_queries, val_queries, test_queries)
+            return
         negatives, doc_texts = None, None
         if cfg.train.hard_negatives > 0:
             run += f'_hn{cfg.train.hard_negatives}'
@@ -55,25 +63,20 @@ def main(cfg):
                                      cfg.train.hn_rank_from, cfg.train.hn_rank_to)
             doc_texts = {d.GetId(): d.GetText() for d in retriever.index.GetDocuments()}
         Trainer(cfg, negatives, doc_texts).train(retriever, corpus.train, corpus.val, save_dir=f'outputs/models/{run}', val_queries=val_queries)
-        L = cfg.retriever.index_max_length
         retriever.encode_corpus(max_length=L)                              # no cache: always fresh weights
         retriever.save_embeddings(f'outputs/embeddings/{run}_{L}.pt', L)
     else:
         retriever = retrievers[cfg.retriever.method](documents=corpus.all_documents)
     
-    ### Retrieve top-k relevant queries
-    train_relevancies = retrieveQueryAndGetRelevancies(retriever, train_queries, k=cfg.top_k)
-    val_relevancies   = retrieveQueryAndGetRelevancies(retriever, val_queries,   k=cfg.top_k)
-    test_relevancies  = retrieveQueryAndGetRelevancies(retriever, test_queries,  k=cfg.top_k)
+    evaluate(cfg, retriever, train_queries, val_queries, test_queries)
 
-    ### Evaluate
-    train_scores = Evaluate(train_relevancies, train_queries)
-    val_scores = Evaluate(val_relevancies, val_queries)
-    test_scores = Evaluate(test_relevancies, test_queries)
 
-    print(f'Train results: {train_scores}')
-    print(f'Val results: {val_scores}')
-    print(f'Test results: {test_scores}')
+def evaluate(cfg, retriever, train_queries, val_queries, test_queries):
+    """Retrieve the top-k documents for each query and print recall / precision / MRR @ top_k per split."""
+    splits = {'train': train_queries, 'val': val_queries, 'test': test_queries}
+    for name in cfg.get('eval_splits', ['train', 'val', 'test']):
+        relevancies = retrieveQueryAndGetRelevancies(retriever, splits[name], k=cfg.top_k)
+        print(f'{name.capitalize()} results @{cfg.top_k}: {Evaluate(relevancies, splits[name])}')
 
 if __name__ == '__main__':
     main()
