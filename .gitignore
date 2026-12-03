@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Scratch notebooks (kept locally, not part of the hand-in)
+scratch_*.ipynb
